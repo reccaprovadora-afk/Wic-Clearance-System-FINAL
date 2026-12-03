@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COR · {{ student.student_no }} · WIC</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+<script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body class="print-body">
+{% import 'macros.html' as m %}
+<div class="print-actions no-print">
+  <a class="btn btn-ghost" href="{{ portal_home }}">← Back to Portal</a>
+  <button class="btn btn-gold" data-print>🖨 Print / Save as PDF</button>
+</div>
+<div class="print-sheet">
+  <div class="print-header">
+    {{ m.logo('print-logo') }}
+    <div class="print-titles">
+      <h1>Winzelle International College (WIC) Inc.</h1>
+      <p>Office of the Registrar · Digital Clearance &amp; Documents Request Management System</p>
+      <h2>CERTIFICATE OF REGISTRATION</h2>
+      <p class="print-term">{{ term.name }}{% if not is_active_term %} · ARCHIVED COPY{% endif %}</p>
+    </div>
+  </div>
+  <div class="meta-grid">
+    <div class="meta-cell"><label>Student Number</label>{{ student.student_no }}</div>
+    <div class="meta-cell"><label>Full Name</label>{{ student.full_name }}</div>
+    <div class="meta-cell"><label>Program / Strand</label>{{ student.dept_name }} ({{ student.level_type }})</div>
+    <div class="meta-cell"><label>Grade / Year Level</label>{{ student.year_level }}</div>
+    <div class="meta-cell"><label>Section</label>{{ student.section_name }}</div>
+    <div class="meta-cell"><label>Enrollment Status</label>
+      {% if enrollment and enrollment.status == 'enrolled' %}OFFICIALLY ENROLLED
+      {% elif enrollment %}Ready for Approval{% else %}Pending{% endif %}</div>
+    <div class="meta-cell"><label>Tuition Balance</label>{{ balance|money }}</div>
+    <div class="meta-cell"><label>Account Status</label>{{ balance_status }}</div>
+    <div class="meta-cell"><label>Clearance</label>{{ approved_count }}/8 steps approved</div>
+  </div>
+  <table class="data print-table">
+    <thead><tr><th>Subject Code</th><th>Subject Title</th><th>Units</th><th>Schedule</th><th>Room</th><th>Faculty</th></tr></thead>
+    <tbody>
+      {% for s in subjects %}
+      <tr><td>{{ s.code }}</td><td>{{ s.title }}</td><td class="num">{{ s.units }}</td>
+        <td>{{ s.schedule }}</td><td>{{ s.room }}</td><td>{{ s.faculty }}</td></tr>
+      {% else %}<tr><td colspan="6">No registered subjects for this term.</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th colspan="2">TOTAL UNITS</th><th class="num">{{ units_total }}</th><th colspan="3"></th></tr></tfoot>
+  </table>
+  <div class="print-foot">
+    <div class="sig-block">
+      <p>Certified correct and registered in the official records of the College.</p>
+      <div class="sig-line">Office of the Registrar</div>
+      <p class="muted">Generated: <span class="js-now"></span></p>
+    </div>
+    <div class="verify-block">
+      {{ qr|safe }}
+      <div><label>Verification Reference</label><strong class="mono">{{ cor_ref }}</strong>
+        <p class="verify-url">{{ verify_url }}</p>
+        <p class="muted">Scan the QR code or visit the link to verify this document online.</p></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
