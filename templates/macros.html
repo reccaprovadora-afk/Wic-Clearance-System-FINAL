@@ -1,6 +1,7 @@
 {% macro logo(cls='logo') -%}
 <img class="{{ cls }}" src="{{ url_for('static', filename='logo.jpg') }}"
-     onerror="this.onerror=null;this.src='{{ url_for('static', filename='logo.svg') }}'" alt="WIC Logo">
+     data-fallback="{{ url_for('static', filename='logo.svg') }}"
+     onerror="this.onerror=null;this.src=this.dataset.fallback" alt="WIC Logo">
 {%- endmacro %}
 
 {% macro badge(status) -%}
