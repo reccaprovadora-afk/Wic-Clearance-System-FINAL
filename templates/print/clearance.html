@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Official Enrollment · {{ student.student_no }} · WIC</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+<script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body class="print-body">
+{% import 'macros.html' as m %}
+<div class="print-actions no-print">
+  <a class="btn btn-ghost" href="{{ portal_home }}">← Back to Portal</a>
+  <button class="btn btn-gold" data-print>🖨 Print / Save as PDF</button>
+</div>
+<div class="print-sheet">
+  <div class="print-header">
+    {{ m.logo('print-logo') }}
+    <div class="print-titles">
+      <h1>Winzelle International College (WIC) Inc.</h1>
+      <p>Office of the Registrar · Digital Clearance &amp; Documents Request Management System</p>
+      <h2>CLEARANCE COMPLETION &amp; OFFICIAL ENROLLMENT CONFIRMATION</h2>
+      <p class="print-term">{{ term.name }}{% if not is_active_term %} · ARCHIVED COPY{% endif %}</p>
+    </div>
+  </div>
+  <div class="enr-banner print-enr">★ OFFICIALLY ENROLLED ★</div>
+  <div class="meta-grid">
+    <div class="meta-cell"><label>Student Number</label>{{ student.student_no }}</div>
+    <div class="meta-cell"><label>Full Name</label>{{ student.full_name }}</div>
+    <div class="meta-cell"><label>Program / Strand</label>{{ student.dept_name }} ({{ student.level_type }})</div>
+    <div class="meta-cell"><label>Grade / Year Level</label>{{ student.year_level }}</div>
+    <div class="meta-cell"><label>Section</label>{{ student.section_name }}</div>
+    <div class="meta-cell"><label>Reference Number</label><span class="mono">{{ enrollment.reference_code }}</span></div>
+    <div class="meta-cell"><label>Approved On</label>{{ enrollment.approved_at }}</div>
+    <div class="meta-cell"><label>Approved By</label>{% if approver %}{{ approver.full_name }} — {{ approver.position }}{% else %}—{% endif %}</div>
+    <div class="meta-cell"><label>Tuition Status</label>{{ balance|money }} · {{ balance_status }}</div>
+  </div>
+  <h3 class="sig-title">Signatory Timestamp Table — 8-Step Clearance</h3>
+  <table class="data print-table sig-table">
+    <thead><tr><th>#</th><th>Clearance Office</th><th>Signatory</th><th>Reviewed At</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for st in steps %}
+      <tr><td>{{ st.step_no }}</td><td>{{ st.office_name }}</td>
+        <td>{{ st.reviewer_name or '—' }}{% if st.reviewer_position %}<small class="block">{{ st.reviewer_position }}</small>{% endif %}</td>
+        <td>{{ st.reviewed_at or '—' }}</td><td>{{ st.status|upper }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="print-foot">
+    <div class="sig-block">
+      <p>This certifies that the student above completed all institutional clearance requirements
+        and is officially enrolled for the term indicated.{% if enrollment.override %}
+        <strong>Approved via documented administrative override.</strong>{% endif %}</p>
+      <div class="sig-line">Registrar / School Administrator</div>
+      <p class="muted">System-generated document — no wet signature required. Generated: <span class="js-now"></span></p>
+    </div>
+    <div class="verify-block">
+      {{ qr|safe }}
+      <div><label>Verification Reference</label><strong class="mono">{{ enrollment.reference_code }}</strong>
+        <p class="verify-url">{{ verify_url }}</p>
+        <p class="muted">Scan the QR code or visit the link to verify this document online.</p></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
