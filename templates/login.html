@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login · Winzelle International College</title>
+<link rel="icon" href="{{ url_for('static', filename='logo.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+<script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body class="login-body">
+{% import 'macros.html' as m %}
+<div class="login-wrap">
+  <div class="login-card">
+    {{ m.logo('login-logo') }}
+    <h1>Winzelle International College <small>(WIC) Inc.</small></h1>
+    <p class="login-sub">Digital Clearance &amp; Documents Request Management System</p>
+    <div class="portal-tabs">
+      <a class="portal-tab {{ 'active' if portal=='student' }}" href="/login?portal=student">🎓 Student</a>
+      <a class="portal-tab {{ 'active' if portal=='staff' }}" href="/login?portal=staff">🏢 Adviser &amp; Office</a>
+      <a class="portal-tab {{ 'active' if portal=='admin' }}" href="/login?portal=admin">🛡 Admin &amp; Registrar</a>
+    </div>
+    <form method="post" action="/login" class="login-form">
+      <input type="hidden" name="portal" value="{{ portal }}">
+      <div class="field">
+        <label>{{ 'Student ID Number' if portal=='student' else 'Username' }}</label>
+        <input name="username" required autocomplete="off"
+               placeholder="{{ 'e.g. 2026-0001' if portal=='student' else 'e.g. cashier' }}">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <div class="pw-wrap">
+          <input type="password" name="password" required placeholder="Enter your password">
+          <button type="button" class="pw-toggle" data-toggle-password>👁</button>
+        </div>
+      </div>
+      <button class="btn btn-gold btn-block" type="submit">Sign In to {{ portal|title }} Portal</button>
+    </form>
+    <p class="login-note">No public self-registration. Student and staff accounts are issued
+      exclusively by the System Administrator.</p>
+    <details class="creds">
+      <summary>Demo accounts (capstone testing)</summary>
+      <table class="data compact">
+        <tr><td>Student</td><td class="mono">2026-0001 … 2026-0006</td><td class="mono">student123</td></tr>
+        <tr><td>Advisers</td><td class="mono">adviser1 / adviser2</td><td class="mono">teacher123</td></tr>
+        <tr><td>Cashier</td><td class="mono">cashier</td><td class="mono">cashier123</td></tr>
+        <tr><td>Offices</td><td class="mono">library · academic · processing · guidance · regcoord</td><td class="mono">office123</td></tr>
+        <tr><td>Registrar</td><td class="mono">registrar</td><td class="mono">registrar123</td></tr>
+        <tr><td>Admin / School Admin</td><td class="mono">admin / schooladmin</td><td class="mono">admin123</td></tr>
+      </table>
+    </details>
+  </div>
+</div>
+<div id="flash-data" data-messages='{{ get_flashed_messages(with_categories=true)|tojson }}'></div>
+<div id="toast-stack"></div>
+</body>
+</html>
