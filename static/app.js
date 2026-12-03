@@ -1,4 +1,4 @@
-/* WIC Digital Clearance System — global UI behaviors */
+/* WIC Digital Clearance System — global UI behaviors (v2: mobile-safe PDF preview) */
 (function () {
   "use strict";
   const $ = (s, r) => (r || document).querySelector(s);
@@ -31,7 +31,11 @@
   function closeModal(m) {
     if (!m) return;
     m.hidden = true;
-    if (m.id === "preview-modal") $("#preview-body").innerHTML = "";
+    if (m.id === "preview-modal") {
+      previewToken++;
+      destroyCurrentPdf();
+      $("#preview-body").innerHTML = "";
+    }
     if (!$$(".modal-backdrop:not([hidden])").length) document.body.classList.remove("modal-open");
   }
   document.addEventListener("click", (e) => {
@@ -44,23 +48,133 @@
     if (e.key === "Escape") $$(".modal-backdrop:not([hidden])").forEach(closeModal);
   });
 
-  /* ---------- file preview ---------- */
+  /* ---------- PDF.js lazy loader (CDN, with backup CDN) ---------- */
+  const PDF_SOURCES = [
+    { lib: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+      worker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" },
+    { lib: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js",
+      worker: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js" }
+    /* Offline option: save both files into static/vendor/ and add
+       { lib: "/static/vendor/pdf.min.js", worker: "/static/vendor/pdf.worker.min.js" }
+       as the FIRST entry above. */
+  ];
+  let pdfjsPromise = null;
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfjsPromise) return pdfjsPromise;
+    pdfjsPromise = new Promise((resolve, reject) => {
+      function tryLoad(i) {
+        if (i >= PDF_SOURCES.length) { reject(new Error("PDF engine unavailable")); return; }
+        const s = document.createElement("script");
+        s.src = PDF_SOURCES[i].lib;
+        s.onload = () => {
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_SOURCES[i].worker;
+            resolve(window.pdfjsLib);
+          } else { s.remove(); tryLoad(i + 1); }
+        };
+        s.onerror = () => { s.remove(); tryLoad(i + 1); };
+        document.head.appendChild(s);
+      }
+      tryLoad(0);
+    });
+    pdfjsPromise.catch(() => { pdfjsPromise = null; });
+    return pdfjsPromise;
+  }
+
+  /* ---------- file preview (canvas PDF rendering — works on phones) ---------- */
+  let previewToken = 0;
+  let currentPdfDoc = null;
+  function destroyCurrentPdf() {
+    if (currentPdfDoc) {
+      try { currentPdfDoc.destroy(); } catch (e) { /* already destroyed */ }
+      currentPdfDoc = null;
+    }
+  }
+  function fallbackPanel(url) {
+    const box = document.createElement("div");
+    box.className = "preview-fallback";
+    const p = document.createElement("p");
+    p.textContent = "Inline preview is not available on this device or browser. " +
+      "Open the file in a new tab or download it instead.";
+    const open = document.createElement("a");
+    open.className = "btn btn-ghost"; open.href = url;
+    open.target = "_blank"; open.rel = "noopener"; open.textContent = "Open in New Tab";
+    const dl = document.createElement("a");
+    dl.className = "btn btn-gold"; dl.href = url + "?download=1"; dl.textContent = "Download";
+    box.appendChild(p); box.appendChild(open); box.appendChild(dl);
+    return box;
+  }
+  async function renderPdf(url, container, token) {
+    const lib = await loadPdfJs();
+    if (token !== previewToken) return;
+    const doc = await lib.getDocument({ url: url }).promise;
+    if (token !== previewToken) { try { doc.destroy(); } catch (e) {} return; }
+    currentPdfDoc = doc;
+    container.innerHTML = "";
+    const wrap = document.createElement("div");
+    wrap.className = "pdf-pages";
+    container.appendChild(wrap);
+    const cssWidth = wrap.clientWidth || 600;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxPages = Math.min(doc.numPages, 30);
+    for (let n = 1; n <= maxPages; n++) {
+      if (token !== previewToken) return;
+      const page = await doc.getPage(n);
+      if (token !== previewToken) return;
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: (cssWidth / base.width) * dpr });
+      const canvas = document.createElement("canvas");
+      canvas.className = "pdf-page";
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      wrap.appendChild(canvas);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+    }
+    if (doc.numPages > maxPages) {
+      const note = document.createElement("div");
+      note.className = "preview-note";
+      note.textContent = "Showing the first " + maxPages + " of " + doc.numPages +
+        " pages — use Open in New Tab or Download for the full document.";
+      container.appendChild(note);
+    }
+  }
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-preview]");
     if (!btn) return;
     const url = btn.dataset.preview;
+    previewToken++;
+    const token = previewToken;
+    destroyCurrentPdf();
     $("#preview-title").textContent = btn.dataset.name || "File Preview";
     $("#preview-download").href = url + "?download=1";
+    const openBtn = $("#preview-open");
+    if (openBtn) openBtn.href = url;
     const body = $("#preview-body");
     body.innerHTML = "";
+    openModal("preview-modal");
     if (btn.dataset.kind === "pdf") {
-      const f = document.createElement("iframe");
-      f.src = url; f.title = "PDF preview"; body.appendChild(f);
+      const loading = document.createElement("div");
+      loading.className = "preview-loading";
+      loading.textContent = "Loading PDF preview…";
+      body.appendChild(loading);
+      renderPdf(url, body, token).catch((err) => {
+        if (token !== previewToken) return;
+        console.error("PDF preview failed:", err);
+        body.innerHTML = "";
+        body.appendChild(fallbackPanel(url));
+      });
     } else {
       const img = document.createElement("img");
-      img.src = url; img.alt = btn.dataset.name || "Image preview"; body.appendChild(img);
+      img.src = url;
+      img.alt = btn.dataset.name || "Image preview";
+      img.onerror = () => {
+        if (token !== previewToken) return;
+        body.innerHTML = "";
+        body.appendChild(fallbackPanel(url));
+      };
+      body.appendChild(img);
     }
-    openModal("preview-modal");
   });
 
   /* ---------- confirmation modals for critical forms ---------- */
@@ -239,6 +353,18 @@
       gate.disabled = !checks.every((c) => c.checked);
     }
     box.addEventListener("change", sync); sync();
+  });
+
+  /* ---------- logo fallback hardening (fixes broken-image icon) ---------- */
+  $$("img[data-fallback]").forEach((img) => {
+    function swap() {
+      if (!img.dataset.fbDone && img.naturalWidth === 0) {
+        img.dataset.fbDone = "1";
+        img.src = img.dataset.fallback;
+      }
+    }
+    if (img.complete) swap();
+    img.addEventListener("error", swap);
   });
 
   /* ---------- misc ---------- */
