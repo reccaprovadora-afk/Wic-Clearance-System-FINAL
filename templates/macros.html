@@ -1,0 +1,132 @@
+{% macro logo(cls='logo') -%}
+<img class="{{ cls }}" src="{{ url_for('static', filename='logo.jpg') }}"
+     onerror="this.onerror=null;this.src='{{ url_for('static', filename='logo.svg') }}'" alt="WIC Logo">
+{%- endmacro %}
+
+{% macro badge(status) -%}
+{%- set m = {'approved':('Approved','b-ok'),'submitted':('Under Review','b-warn'),
+  'returned':('Returned w/ Remarks','b-ret'),'hold':('Clearance Hold','b-hold'),
+  'pending':('Pending','b-pend'),'locked':('Locked','b-lock')} -%}
+{%- set t = m.get(status, (status,'b-pend')) -%}
+<span class="badge {{ t[1] }}">{{ t[0] }}</span>
+{%- endmacro %}
+
+{% macro docbadge(status) -%}
+{%- set m = {'Pending':'b-pend','Processing':'b-warn','Ready for Release / Pickup':'b-ok',
+  'Completed':'b-done','Returned / Remarks':'b-ret'} -%}
+<span class="badge {{ m.get(status,'b-pend') }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro enrollbadge(status) -%}
+{%- if status == 'OFFICIALLY ENROLLED' -%}<span class="badge b-enr">OFFICIALLY ENROLLED</span>
+{%- elif status == 'Ready for Approval' -%}<span class="badge b-ready">Ready for Approval</span>
+{%- else -%}<span class="badge b-pend">Pending</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro kpi(icon, label, value, sub='', tone='') -%}
+<div class="kpi-card {{ tone }}">
+  <div class="kpi-icon">{{ icon }}</div>
+  <div class="kpi-body"><div class="kpi-label">{{ label }}</div>
+    <div class="kpi-value">{{ value }}</div>
+    {% if sub %}<div class="kpi-sub">{{ sub }}</div>{% endif %}</div>
+</div>
+{%- endmacro %}
+
+{% macro stepper(steps) -%}
+{%- set icons = {'approved':'✓','submitted':'⏱','returned':'↩','hold':'!','pending':'○','locked':'🔒'} -%}
+<ol class="stepper">
+  {% for s in steps %}
+  <li class="step-node status-{{ s.status }}" title="{{ s.office_name }}">
+    <span class="step-circle">{{ icons.get(s.status,'○') }}</span>
+    <span class="step-label">Step {{ s.step_no }}<small>{{ s.office_name }}</small></span>
+    <span class="step-time">{{ (s.reviewed_at or s.submitted_at or '')[:16] }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro filelist(files, label) -%}
+{% if files %}
+<div class="file-group"><div class="file-group-label">{{ label }}</div>
+  {% for f in files %}
+  <div class="file-row">
+    <div class="file-info">
+      <span class="file-name" title="{{ f.original_name }}">{{ f.original_name }}</span>
+      <span class="file-meta">{{ f.uploader_name }} · {{ f.created_at[:16] }}</span>
+    </div>
+    <button type="button" class="chip-btn" data-preview="/files/{{ f.id }}"
+            data-name="{{ f.original_name }}"
+            data-kind="{{ 'pdf' if f.original_name.lower().endswith('.pdf') else 'img' }}">Preview</button>
+    <a class="chip-btn" href="/files/{{ f.id }}?download=1">Download</a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro term_switch(terms, current, path, tab='') -%}
+<div class="term-bar">
+  <label class="term-label">School Year / Term</label>
+  <select data-term-switch data-path="{{ path }}" data-tab="{{ tab }}">
+    {% for t in terms %}
+    <option value="{{ t.id }}" {{ 'selected' if t.id == current }}>
+      {{ t.name }}{{ ' (Active)' if t.is_active else ' (Archive)' }}</option>
+    {% endfor %}
+  </select>
+</div>
+{%- endmacro %}
+
+{% macro roster_filters(id, rows) -%}
+<div class="toolbar">
+  <input type="search" class="search-input" placeholder="Search by Student ID or Name…"
+         data-table-search="{{ id }}">
+  <div class="filters">
+    <select data-table-filter="{{ id }}" data-filter-key="dept">
+      <option value="">All Departments/Courses</option>
+      {% for d in rows|map(attribute='dept_name')|unique|list|sort %}<option>{{ d }}</option>{% endfor %}
+    </select>
+    <select data-table-filter="{{ id }}" data-filter-key="year">
+      <option value="">All Grade/Year Levels</option>
+      {% for y in rows|map(attribute='year_level')|unique|list|sort %}<option>{{ y }}</option>{% endfor %}
+    </select>
+    <select data-table-filter="{{ id }}" data-filter-key="section">
+      <option value="">All Sections</option>
+      {% for s in rows|map(attribute='section_name')|unique|list|sort %}<option>{{ s }}</option>{% endfor %}
+    </select>
+    <select data-table-filter="{{ id }}" data-filter-key="status">
+      <option value="">All Statuses</option>
+      <option>Pending</option><option>Ready for Approval</option><option>OFFICIALLY ENROLLED</option>
+    </select>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro roster_table(id, rows, term_id) -%}
+{{ roster_filters(id, rows) }}
+<div class="table-wrap">
+  <table class="data" id="tbl-{{ id }}">
+    <thead><tr>
+      <th>Student ID</th><th>Name</th><th>Dept/Course</th><th>Grade/Year</th><th>Section</th>
+      <th>Clearance</th><th>Enrollment</th><th>Balance</th><th>Action</th>
+    </tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr data-search="{{ (r.student_no ~ ' ' ~ r.full_name ~ ' ' ~ r.clearance_status)|lower }}"
+          data-dept="{{ r.dept_name }}" data-year="{{ r.year_level }}"
+          data-section="{{ r.section_name }}" data-status="{{ r.enrollment_status }}">
+        <td class="mono">{{ r.student_no }}</td>
+        <td><span class="dot {{ 'on' if r.is_active else 'off' }}" title="{{ 'Active' if r.is_active else 'Deactivated' }}"></span>{{ r.full_name }}</td>
+        <td>{{ r.dept_name }}</td><td>{{ r.year_level }}</td><td>{{ r.section_name }}</td>
+        <td><strong>{{ r.progress }}</strong><small class="block muted">{{ r.current_step }}</small></td>
+        <td>{{ enrollbadge(r.enrollment_status) }}</td>
+        <td class="num">{{ r.balance|money }}</td>
+        <td><a class="btn btn-sm" href="/staff/student/{{ r.id }}?term={{ term_id }}">Review</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="empty-state" data-empty-for="{{ id }}" {{ 'hidden' if rows }}>
+  <span class="empty-icon">🗂</span>No matching students found. Adjust your search or filters.
+</div>
+{%- endmacro %}
