@@ -1,0 +1,194 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m %}
+{% block title %}Student Portal{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Student Portal</h1>
+  {{ m.term_switch(terms, term.id, '/student') }}
+</div>
+{% if not is_active_term %}
+<div class="archive-banner">📁 You are viewing an archived term — all records below are read-only.</div>
+{% endif %}
+
+<div class="kpi-grid">
+  {{ m.kpi('📋','Clearance Progress', approved_count ~ '/8', 'steps approved', 'tone-maroon') }}
+  {{ m.kpi('💰','Tuition Balance', balance|money, balance_status, 'tone-gold') }}
+  {{ m.kpi('📄','Active Document Requests', active_docs, 'not yet completed') }}
+  {{ m.kpi('🎓','Enrollment Status', enroll_label, term.name) }}
+</div>
+
+<div class="grid-2">
+  <div class="id-card">
+    <div class="id-top">
+      <span class="id-avatar">{{ student.full_name[:1] }}</span>
+      <div><h3>{{ student.full_name }}</h3><span class="mono">{{ student.student_no }}</span></div>
+      {{ m.logo('id-logo') }}
+    </div>
+    <div class="id-meta">
+      <div><label>Department/Course</label>{{ student.dept_name }} ({{ student.level_type }})</div>
+      <div><label>Grade/Year Level</label>{{ student.year_level }}</div>
+      <div><label>Section</label>{{ student.section_name }}</div>
+      <div><label>Academic Term</label>{{ term.name }}</div>
+    </div>
+    <div class="id-pills">
+      {{ m.enrollbadge(enroll_label) }}
+      <span class="badge {{ 'b-ok' if balance <= 0 else 'b-warn' }}">{{ balance_status }}</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🎓 Enrollment</h2>
+    {% if enrollment and enrollment.status == 'enrolled' %}
+      <div class="enr-banner">OFFICIALLY ENROLLED</div>
+      <p class="muted">Approved {{ enrollment.approved_at }} · Ref
+        <span class="mono">{{ enrollment.reference_code }}</span></p>
+      <a class="btn btn-gold" target="_blank"
+         href="/print/enrollment/{{ student.id }}?term={{ term.id }}">🖨 Print / Save as PDF</a>
+    {% elif enrollment %}
+      <p>All 8 clearance steps are approved. Your record is queued for the Registrar / Admin
+        to mark you <strong>OFFICIALLY ENROLLED</strong>.</p>
+      {{ m.enrollbadge('Ready for Approval') }}
+    {% elif clearance %}
+      <p class="muted">Complete all 8 clearance steps to become eligible for official enrollment.</p>
+      <div class="progress-track"><div class="progress-fill" style="width: {{ approved_count * 12.5 }}%"></div></div>
+      <p>{{ approved_count }} of 8 steps approved.</p>
+    {% else %}
+      <p class="muted">You have not started your clearance for this term yet.</p>
+      {% if is_active_term %}
+      <form method="post" action="/student/clearance/start"
+            data-confirm="Start your clearance for {{ active_term.name }}? Step 1 will open immediately.">
+        <button class="btn btn-gold">Start Clearance</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+{% if steps %}
+<div class="card"><h2>🧭 Clearance Progress Tracker</h2>{{ m.stepper(steps) }}</div>
+{% endif %}
+
+<div class="card">
+  <h2>📋 Clearance Requirements — 8 Sequential Steps</h2>
+  {% if not clearance %}
+    <div class="empty-state"><span class="empty-icon">📋</span>
+      No clearance record for this term. Use “Start Clearance” above to begin.</div>
+  {% else %}
+    {% for st in steps %}
+    <div class="step-card status-{{ st.status }}">
+      <div class="section-head">
+        <h3>Step {{ st.step_no }} — {{ st.office_name }}</h3>{{ m.badge(st.status) }}
+      </div>
+      <p class="muted req-text"><strong>Requirement:</strong> {{ st.requirements }}</p>
+      {% if st.sample_file %}
+      <a class="chip-btn" href="/offices/{{ st.office_id }}/sample?download=1">⬇ Download Sample Form / Template</a>
+      {% endif %}
+      <div class="step-times muted">
+        {% if st.submitted_at %}<span>Submitted: {{ st.submitted_at }}</span>{% endif %}
+        {% if st.reviewed_at %}<span>Reviewed: {{ st.reviewed_at }}
+          {% if st.reviewer_name %} by {{ st.reviewer_name }} ({{ st.reviewer_position }}){% endif %}</span>{% endif %}
+      </div>
+      {% if st.status == 'returned' %}
+      <div class="alert a-ret"><strong>Returned — {{ st.deficiency }}:</strong> {{ st.remarks }}</div>
+      {% endif %}
+      {% if st.status == 'hold' %}
+      <div class="alert a-hold"><strong>⛔ CLEARANCE HOLD:</strong> {{ st.hold_reason }}
+        <small class="block">Progression is locked until this is resolved. Coordinate with the office, then resubmit.</small></div>
+      {% endif %}
+      {% if st.status == 'approved' and st.remarks %}
+      <div class="alert a-ok"><strong>Approval remarks:</strong> {{ st.remarks }}</div>
+      {% endif %}
+      {{ m.filelist(files[st.step_no]['student'], 'Your uploaded requirements') }}
+      {{ m.filelist(files[st.step_no]['staff'], 'Office / reviewer attachments') }}
+      {% if is_active_term and st.status in ['pending','returned','hold'] %}
+      <form method="post" action="/student/clearance/{{ st.step_no }}/submit"
+            enctype="multipart/form-data" class="submit-box">
+        <h4>Submit / Resubmit Requirement</h4>
+        <div class="checklist" data-checklist>
+          <p class="checklist-title">Pre-submission readiness checklist:</p>
+          <label><input type="checkbox" class="gate-check"> I secured the correct form for this office.</label>
+          <label><input type="checkbox" class="gate-check"> All required signatures / details are complete.</label>
+          <label><input type="checkbox" class="gate-check"> My file is clear and legible (PDF/JPG/JPEG/PNG, max 5 MB).</label>
+          <label><input type="checkbox" class="gate-check"> Details match my Student ID and current term.</label>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Requirement File (required)</label>
+            <input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png"></div>
+          <div class="field"><label>Notes (optional)</label>
+            <input name="notes" placeholder="Message to the reviewing office"></div>
+        </div>
+        <button class="btn btn-gold" data-gate disabled>Upload &amp; Submit for Review</button>
+      </form>
+      {% elif st.status == 'submitted' %}
+      <div class="alert a-info">⏱ Submitted — under review by {{ st.office_name }}. You will be notified.</div>
+      {% elif st.status == 'locked' %}
+      <p class="muted">🔒 Locked — completes after Step {{ st.step_no - 1 }} is approved.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="section-head"><h2>📘 Certificate of Registration (COR)</h2>
+    <a class="btn btn-gold btn-sm" target="_blank" href="/print/cor/{{ student.id }}?term={{ term.id }}">🖨 View / Print COR</a></div>
+  <div class="table-wrap">
+    <table class="data"><thead><tr>
+      <th>Code</th><th>Subject Title</th><th>Units</th><th>Schedule</th><th>Room</th><th>Faculty</th></tr></thead>
+    <tbody>
+      {% for s in subjects %}
+      <tr><td class="mono">{{ s.code }}</td><td>{{ s.title }}</td><td class="num">{{ s.units }}</td>
+        <td>{{ s.schedule }}</td><td>{{ s.room }}</td><td>{{ s.faculty }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted pad">No subjects encoded for this term.</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th colspan="2">Total Units</th><th class="num">{{ units_total }}</th><th colspan="3"></th></tr></tfoot>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="section-head"><h2>💰 Tuition Fee Ledger</h2>
+    <span class="badge {{ 'b-ok' if balance <= 0 else 'b-warn' }}">Balance: {{ balance|money }} · {{ balance_status }}</span></div>
+  <div class="table-wrap">
+    <table class="data"><thead><tr>
+      <th>Date</th><th>Type</th><th>Description</th><th>Reference</th><th>Amount</th><th>Encoded By</th></tr></thead>
+    <tbody>
+      {% for e in entries %}
+      <tr><td>{{ e.created_at[:16] }}</td><td><span class="badge b-pend">{{ e.entry_type|title }}</span></td>
+        <td>{{ e.description }}</td><td class="mono">{{ e.reference }}</td>
+        <td class="num {{ 'neg' if e.amount < 0 else 'pos' }}">{{ '+' if e.amount > 0 else '−' }}{{ (e.amount|abs)|money }}</td>
+        <td>{{ e.encoder }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted pad">No ledger entries for this term.</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th colspan="4">Remaining Balance</th><th class="num">{{ balance|money }}</th><th>{{ balance_status }}</th></tr></tfoot>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>📄 Document Requests</h2>
+  {% if is_active_term %}
+  <form method="post" action="/student/documents/request" class="form-grid">
+    <div class="field"><label>Document Type</label>
+      <select name="doc_type" required>
+        <option value="">Select document…</option>
+        {% for d in doc_types %}<option>{{ d }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label>Purpose / Notes (required)</label>
+      <input name="purpose" required placeholder="e.g. Scholarship application"></div>
+    <div class="field end"><button class="btn btn-gold">Request Document</button></div>
+  </form>
+  {% endif %}
+  <div class="table-wrap">
+    <table class="data"><thead><tr>
+      <th>Tracking Code</th><th>Document</th><th>Purpose</th><th>Status</th><th>Remarks</th><th>Updated</th></tr></thead>
+    <tbody>
+      {% for d in docs %}
+      <tr><td class="mono">{{ d.tracking_code }}</td><td>{{ d.doc_type }}</td><td>{{ d.purpose }}</td>
+        <td>{{ m.docbadge(d.status) }}</td><td>{{ d.remarks or '—' }}</td>
+        <td>{{ (d.updated_at or d.created_at)[:16] }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted pad">No document requests yet.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+{% endblock %}
