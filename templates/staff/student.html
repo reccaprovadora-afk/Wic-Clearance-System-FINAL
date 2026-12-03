@@ -1,0 +1,254 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m %}
+{% block title %}Review · {{ student.full_name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Student Review</h1>
+  {{ m.term_switch(terms, term.id, '/staff/student/' ~ student.id) }}
+</div>
+{% if not is_active_term %}
+<div class="archive-banner">📁 Archived term — all controls are read-only.</div>
+{% endif %}
+
+<div class="id-card">
+  <div class="id-top">
+    <span class="id-avatar">{{ student.full_name[:1] }}</span>
+    <div><h3>{{ student.full_name }}</h3><span class="mono">{{ student.student_no }}</span></div>
+    {{ m.logo('id-logo') }}
+  </div>
+  <div class="id-meta">
+    <div><label>Department/Course</label>{{ student.dept_name }} ({{ student.level_type }})</div>
+    <div><label>Grade/Year</label>{{ student.year_level }}</div>
+    <div><label>Section</label>{{ student.section_name }}</div>
+    <div><label>Term</label>{{ term.name }}</div>
+  </div>
+  <div class="id-pills">
+    {% if enrollment and enrollment.status == 'enrolled' %}{{ m.enrollbadge('OFFICIALLY ENROLLED') }}
+    {% elif enrollment %}{{ m.enrollbadge('Ready for Approval') }}{% else %}{{ m.enrollbadge('Pending') }}{% endif %}
+    <span class="badge {{ 'b-ok' if balance <= 0 else 'b-warn' }}">{{ balance|money }} · {{ balance_status }}</span>
+    <span class="badge b-pend">Clearance {{ approved_count }}/8</span>
+    <a class="btn btn-sm btn-ghost" target="_blank" href="/print/cor/{{ student.id }}?term={{ term.id }}">🖨 COR</a>
+    {% if enrollment and enrollment.status == 'enrolled' %}
+    <a class="btn btn-sm btn-gold" target="_blank" href="/print/enrollment/{{ student.id }}?term={{ term.id }}">🖨 Enrollment</a>
+    {% endif %}
+    <a class="btn btn-sm" href="{{ portal_home }}">← Back</a>
+  </div>
+</div>
+
+{% if steps %}<div class="card"><h2>🧭 Clearance Tracker</h2>{{ m.stepper(steps) }}</div>{% endif %}
+
+<div class="card">
+  <h2>📋 Clearance Steps &amp; Review Controls</h2>
+  {% if not clearance %}
+  <div class="empty-state"><span class="empty-icon">📋</span>The student has not started clearance for this term.</div>
+  {% else %}
+    {% for st in steps %}
+    <div class="step-card status-{{ st.status }}">
+      <div class="section-head"><h3>Step {{ st.step_no }} — {{ st.office_name }}</h3>{{ m.badge(st.status) }}</div>
+      <p class="muted req-text"><strong>Requirement:</strong> {{ st.requirements }}</p>
+      {% if st.sample_file %}<a class="chip-btn" href="/offices/{{ st.office_id }}/sample?download=1">⬇ Sample Form</a>{% endif %}
+      <div class="step-times muted">
+        {% if st.submitted_at %}<span>Submitted: {{ st.submitted_at }}</span>{% endif %}
+        {% if st.reviewed_at %}<span>Reviewed: {{ st.reviewed_at }}
+          {% if st.reviewer_name %} by {{ st.reviewer_name }} ({{ st.reviewer_position }}){% endif %}</span>{% endif %}
+      </div>
+      {% if st.status == 'returned' %}<div class="alert a-ret"><strong>Returned — {{ st.deficiency }}:</strong> {{ st.remarks }}</div>{% endif %}
+      {% if st.status == 'hold' %}<div class="alert a-hold"><strong>⛔ HOLD:</strong> {{ st.hold_reason }}</div>{% endif %}
+      {% if st.status == 'approved' and st.remarks %}<div class="alert a-ok"><strong>Remarks:</strong> {{ st.remarks }}</div>{% endif %}
+      {{ m.filelist(files[st.step_no]['student'], 'Student uploads') }}
+      {{ m.filelist(files[st.step_no]['staff'], 'Staff attachments') }}
+
+      {% if is_active_term and st.can_review and st.status == 'submitted' %}
+      <div class="review-grid">
+        <form class="review-box ok" method="post" enctype="multipart/form-data"
+              action="/staff/student/{{ student.id }}/step/{{ st.id }}/approve">
+          <h4>✔ Approve</h4>
+          <div class="field"><label>Approval remarks (optional)</label>
+            <input name="remarks" placeholder="Verified correct"></div>
+          <div class="field"><label>Attach verification file (optional)</label>
+            <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></div>
+          <button class="btn btn-ok">Approve Requirement</button>
+        </form>
+        <form class="review-box ret" method="post" enctype="multipart/form-data"
+              action="/staff/student/{{ student.id }}/step/{{ st.id }}/return">
+          <h4>↩ Return with Remarks</h4>
+          <div class="field"><label>Deficiency category (required)</label>
+            <select name="deficiency" required><option value="">Select category…</option>
+              {% for d in deficiencies %}<option>{{ d }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Remarks (required)</label>
+            <textarea name="remarks" required placeholder="Explain what the student must correct"></textarea></div>
+          <div class="field"><label>Attach file (optional)</label>
+            <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></div>
+          <button class="btn btn-warn">Return to Student</button>
+        </form>
+        <form class="review-box hold" method="post" enctype="multipart/form-data"
+              action="/staff/student/{{ student.id }}/step/{{ st.id }}/hold"
+              data-confirm="Place a CLEARANCE HOLD for {{ student.full_name }} at Step {{ st.step_no }}? Progression locks until resolved.">
+          <h4>⛔ Clearance Hold</h4>
+          <div class="field"><label>Hold reason (required)</label>
+            <textarea name="hold_reason" required placeholder="Reason progression must be locked"></textarea></div>
+          <div class="field"><label>Attach file (optional)</label>
+            <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png"></div>
+          <button class="btn btn-danger">Place Hold</button>
+        </form>
+      </div>
+      {% endif %}
+
+      {% if can_override and is_active_term and st.status != 'approved' %}
+      <details class="inline">
+        <summary>🛡 Admin Override — force-approve this step</summary>
+        <form method="post" action="/admin/override/{{ student.id }}/step/{{ st.id }}"
+              data-confirm="ADMIN OVERRIDE: force-approve Step {{ st.step_no }} for {{ student.full_name }}? This is audit-logged.">
+          <div class="field"><label>Override reason (required, audit-logged)</label>
+            <input name="reason" required placeholder="e.g. Special enrollment approval per School Administrator"></div>
+          <button class="btn btn-danger btn-sm">Force Approve Step {{ st.step_no }}</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>🎓 Official Enrollment</h2>
+  {% if enrollment and enrollment.status == 'enrolled' %}
+    <div class="enr-banner">OFFICIALLY ENROLLED</div>
+    <p class="muted">Approved {{ enrollment.approved_at }} · Ref <span class="mono">{{ enrollment.reference_code }}</span>
+      {% if enrollment.override %}<span class="badge b-hold">Admin Override</span>{% endif %}</p>
+  {% elif enrollment and can_enroll and is_active_term %}
+    <p>All 8 steps approved. Approve official enrollment below.</p>
+    <form method="post" action="/admin/enroll/{{ student.id }}/approve"
+          data-confirm="Mark {{ student.full_name }} ({{ student.student_no }}) as OFFICIALLY ENROLLED for the active term?">
+      <button class="btn btn-gold">🎓 Approve OFFICIALLY ENROLLED</button>
+    </form>
+  {% elif enrollment %}
+    <p class="muted">Ready — awaiting Registrar or Admin approval.</p>
+  {% else %}
+    <p class="muted">Student must complete all 8 clearance steps first.</p>
+  {% endif %}
+  {% if can_override and is_active_term and (not enrollment or enrollment.status != 'enrolled') %}
+  <details class="inline">
+    <summary>🛡 Admin Override — enroll without complete clearance</summary>
+    <form method="post" action="/admin/override/{{ student.id }}/enroll"
+          data-confirm="ADMIN OVERRIDE: enroll {{ student.full_name }} without complete clearance? This is audit-logged.">
+      <div class="field"><label>Override reason (required)</label>
+        <input name="reason" required placeholder="Special enrollment approval reason"></div>
+      <button class="btn btn-danger btn-sm">Override → OFFICIALLY ENROLLED</button>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>📘 COR Subjects (edit reflects instantly in student portal)</h2>
+  <div class="table-wrap">
+    <table class="data"><thead><tr>
+      <th>Code</th><th>Subject Title</th><th>Units</th><th>Schedule</th><th>Room</th><th>Faculty</th>
+      {% if can_edit_cor and is_active_term %}<th>Actions</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for s in subjects %}
+      <tr><td class="mono">{{ s.code }}</td><td>{{ s.title }}</td><td class="num">{{ s.units }}</td>
+        <td>{{ s.schedule }}</td><td>{{ s.room }}</td><td>{{ s.faculty }}</td>
+        {% if can_edit_cor and is_active_term %}
+        <td class="actions-cell">
+          <details class="inline"><summary>Edit</summary>
+            <form method="post" action="/staff/student/{{ student.id }}/cor/{{ s.id }}/edit" class="form-grid">
+              <div class="field"><label>Code</label><input name="code" value="{{ s.code }}" required></div>
+              <div class="field"><label>Title</label><input name="title" value="{{ s.title }}" required></div>
+              <div class="field"><label>Units</label><input name="units" type="number" step="0.5" min="0.5" max="12" value="{{ s.units }}" required></div>
+              <div class="field"><label>Schedule</label><input name="schedule" value="{{ s.schedule }}"></div>
+              <div class="field"><label>Room</label><input name="room" value="{{ s.room }}"></div>
+              <div class="field"><label>Faculty</label><input name="faculty" value="{{ s.faculty }}"></div>
+              <div class="field end"><button class="btn btn-sm">Save Changes</button></div>
+            </form>
+          </details>
+          <form method="post" action="/staff/student/{{ student.id }}/cor/{{ s.id }}/delete" class="inline-form"
+                data-confirm="Remove {{ s.code }} from this student's COR?">
+            <button class="btn btn-danger btn-sm">Delete</button>
+          </form>
+        </td>{% endif %}
+      </tr>
+      {% else %}<tr><td colspan="7" class="muted pad">No COR subjects for this term.</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th colspan="2">Total Units</th><th class="num">{{ units_total }}</th><th colspan="4"></th></tr></tfoot>
+    </table>
+  </div>
+  {% if can_edit_cor and is_active_term %}
+  <details class="inline"><summary>➕ Add COR Subject</summary>
+    <form method="post" action="/staff/student/{{ student.id }}/cor/add" class="form-grid">
+      <div class="field"><label>Subject Code</label><input name="code" required placeholder="e.g. CC101"></div>
+      <div class="field"><label>Subject Title</label><input name="title" required placeholder="Introduction to Computing"></div>
+      <div class="field"><label>Units</label><input name="units" type="number" step="0.5" min="0.5" max="12" required value="3"></div>
+      <div class="field"><label>Schedule</label><input name="schedule" placeholder="MWF 08:00-09:00"></div>
+      <div class="field"><label>Room</label><input name="room" placeholder="CL 1"></div>
+      <div class="field"><label>Faculty</label><input name="faculty" placeholder="J. Cruz"></div>
+      <div class="field end"><button class="btn btn-gold btn-sm">Add Subject</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="section-head"><h2>💰 Itemized Tuition Ledger</h2>
+    <span class="badge {{ 'b-ok' if balance <= 0 else 'b-warn' }}">{{ balance|money }} · {{ balance_status }}</span></div>
+  <div class="table-wrap">
+    <table class="data"><thead><tr>
+      <th>Date</th><th>Type</th><th>Description</th><th>Reference</th><th>Amount</th><th>Encoded By</th></tr></thead>
+    <tbody>
+      {% for e in entries %}
+      <tr><td>{{ e.created_at[:16] }}</td><td><span class="badge b-pend">{{ e.entry_type|title }}</span></td>
+        <td>{{ e.description }}</td><td class="mono">{{ e.reference }}</td>
+        <td class="num {{ 'neg' if e.amount < 0 else 'pos' }}">{{ '+' if e.amount > 0 else '−' }}{{ (e.amount|abs)|money }}</td>
+        <td>{{ e.encoder }}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted pad">No ledger entries.</td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr><th colspan="4">Remaining Balance</th><th class="num">{{ balance|money }}</th><th>{{ balance_status }}</th></tr></tfoot>
+    </table>
+  </div>
+  {% if can_tuition and is_active_term %}
+  <details class="inline" open><summary>➕ Record Payment / Adjustment / Assessment (Cashier &amp; Admin)</summary>
+    <form method="post" action="/staff/student/{{ student.id }}/tuition/add" class="form-grid">
+      <div class="field"><label>Entry Type</label>
+        <select name="entry_type" required>
+          <option value="payment">Payment (deducted)</option>
+          <option value="assessment">Assessment (added)</option>
+          <option value="adjustment">Adjustment (+/−)</option>
+        </select></div>
+      <div class="field"><label>Description</label><input name="description" required placeholder="e.g. Partial tuition payment"></div>
+      <div class="field"><label>Amount (₱)</label><input name="amount" type="number" step="0.01" required placeholder="7800"></div>
+      <div class="field"><label>Reference No. (auto if blank)</label><input name="reference" placeholder="RCP-000123"></div>
+      <div class="field end"><button class="btn btn-gold btn-sm">Post Ledger Entry</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>📄 Document Requests</h2>
+  <div class="table-wrap">
+    <table class="data"><thead><tr>
+      <th>Tracking</th><th>Document</th><th>Purpose</th><th>Status</th><th>Remarks</th>
+      {% if can_docs and is_active_term %}<th>Update</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for d in docs %}
+      <tr><td class="mono">{{ d.tracking_code }}</td><td>{{ d.doc_type }}</td><td>{{ d.purpose }}</td>
+        <td>{{ m.docbadge(d.status) }}</td><td>{{ d.remarks or '—' }}</td>
+        {% if can_docs and is_active_term %}
+        <td><details class="inline"><summary>Update</summary>
+          <form method="post" action="/staff/documents/{{ d.id }}/status">
+            <div class="field"><label>Status</label>
+              <select name="status" required>
+                {% for stt in doc_statuses %}<option {{ 'selected' if stt == d.status }}>{{ stt }}</option>{% endfor %}
+              </select></div>
+            <div class="field"><label>Release remarks</label>
+              <input name="remarks" value="{{ d.remarks }}" placeholder="Required when returning"></div>
+            <button class="btn btn-sm">Save Status</button>
+          </form>
+        </details></td>{% endif %}
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted pad">No document requests for this term.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+{% endblock %}
