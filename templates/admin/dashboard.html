@@ -1,0 +1,423 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m %}
+{% block title %}Admin & Registrar Portal{% endblock %}
+{% block content %}
+{% set is_admin = current_user.role == 'admin' %}
+{% set rmap = {} %}{% for r in roster %}{% if rmap.update({r.student_no: r}) %}{% endif %}{% endfor %}
+<div class="page-head"><h1>Admin &amp; Registrar Portal</h1>
+  {{ m.term_switch(terms, term.id, '/admin', tab) }}</div>
+{% if not is_active_term %}
+<div class="archive-banner">📁 Archived term — workflow, document, and enrollment actions are read-only.</div>
+{% endif %}
+
+<div class="tabs">
+  <button class="tab-btn {{ 'active' if tab=='overview' }}" data-tab="overview">📊 Overview</button>
+  {% if is_admin %}<button class="tab-btn {{ 'active' if tab=='students' }}" data-tab="students">🎓 Students</button>{% endif %}
+  {% if is_admin %}<button class="tab-btn {{ 'active' if tab=='users' }}" data-tab="users">👤 Accounts</button>{% endif %}
+  {% if is_admin %}<button class="tab-btn {{ 'active' if tab=='academic' }}" data-tab="academic">🏫 Departments &amp; Sections</button>{% endif %}
+  {% if is_admin %}<button class="tab-btn {{ 'active' if tab=='offices' }}" data-tab="offices">🏢 Offices</button>{% endif %}
+  <button class="tab-btn {{ 'active' if tab=='documents' }}" data-tab="documents">📄 Documents</button>
+  <button class="tab-btn {{ 'active' if tab=='enrollment' }}" data-tab="enrollment">🎓 Enrollment</button>
+  <button class="tab-btn {{ 'active' if tab=='audit' }}" data-tab="audit">🧾 Audit Log</button>
+  {% if is_admin %}<button class="tab-btn {{ 'active' if tab=='import' }}" data-tab="import">📥 CSV Import</button>{% endif %}
+  {% if is_admin %}<button class="tab-btn {{ 'active' if tab=='tools' }}" data-tab="tools">🛠 Tools</button>{% endif %}
+</div>
+
+<section data-tab-panel="overview" class="{{ 'active' if tab=='overview' }}">
+  <div class="kpi-grid">
+    {{ m.kpi('👥','Total Students', kpis.total, 'all records', 'tone-maroon') }}
+    {{ m.kpi('⏱','Pending Reviews', kpis.pending, 'across all 8 steps', 'tone-gold') }}
+    {{ m.kpi('✅','Ready for Enrollment', kpis.ready, 'in registrar queue') }}
+    {{ m.kpi('🎓','Officially Enrolled', kpis.enrolled, term.name) }}
+  </div>
+  <div class="card">
+    <h2>📊 8-Step Queue Bottleneck — students pending per office</h2>
+    {% set mx = (bottleneck|map(attribute='count')|max) or 1 %}
+    {% for b in bottleneck %}
+    <div class="chart-row">
+      <span class="chart-label">{{ b.step }}. {{ b.name }}</span>
+      <div class="chart-track"><div class="chart-fill" style="width: {{ (b.count / mx * 100)|round }}%"></div></div>
+      <span class="chart-count">{{ b.count }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card"><h2>👥 Section &amp; Enrollment Roster</h2>{{ m.roster_table('roster', roster, term.id) }}</div>
+</section>
+
+{% if is_admin %}
+<section data-tab-panel="students" class="{{ 'active' if tab=='students' }}">
+  <div class="card">
+    <h2>➕ Create Student Account (Admin only)</h2>
+    <form method="post" action="/admin/students/create" class="form-grid">
+      <div class="field"><label>Student ID Number</label><input name="student_no" required placeholder="2026-0101"></div>
+      <div class="field"><label>Full Name</label><input name="full_name" required placeholder="Juan Dela Cruz"></div>
+      <div class="field"><label>Department/Course</label>
+        <select name="department" required data-dept-select><option value="" data-level="">Select…</option>
+          {% for d in departments %}<option value="{{ d.name }}" data-level="{{ d.level_type }}">{{ d.name }} ({{ d.level_type }})</option>{% endfor %}
+        </select></div>
+      <div class="field"><label>Grade/Year Level</label>
+        <select name="year_level" required data-year-select><option value="" data-level="">Select…</option>
+          {% for lvl, years in year_levels.items() %}{% for y in years %}<option data-level="{{ lvl }}">{{ y }}</option>{% endfor %}{% endfor %}
+        </select></div>
+      <div class="field"><label>Section</label><input name="section" value="A" required></div>
+      <div class="field"><label>Password (min 6 chars)</label><input name="password" required minlength="6" placeholder="student123"></div>
+      <div class="field"><label>Initial Tuition Balance (₱)</label><input name="initial_balance" type="number" step="0.01" min="0" value="0"></div>
+      <div class="field span-2"><label>COR Subjects — one per line: CODE | Title | Units | Schedule | Room | Faculty</label>
+        <textarea name="cor_lines" rows="3" placeholder="CC101 | Introduction to Computing | 3 | MWF 08:00-09:00 | CL 1 | J. Cruz"></textarea></div>
+      <div class="field end"><button class="btn btn-gold">Create Student</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>🎓 Manage Students</h2>
+    <div class="toolbar"><input type="search" class="search-input" placeholder="Search by Student ID or Name…" data-table-search="students"></div>
+    <div class="table-wrap">
+      <table class="data" id="tbl-students"><thead><tr>
+        <th>Student ID</th><th>Name</th><th>Dept / Year / Sec</th><th>Clearance</th><th>Enrollment</th><th>Balance</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for u in users if u.role == 'student' %}{% set r = rmap.get(u.username) %}
+        <tr data-search="{{ (u.username ~ ' ' ~ u.full_name)|lower }}">
+          <td class="mono">{{ u.username }}</td>
+          <td><span class="dot {{ 'on' if u.is_active else 'off' }}"></span>{{ u.full_name }}</td>
+          <td>{{ u.student_info.dept }} · {{ u.student_info.year_level }} · {{ u.student_info.section }}</td>
+          <td>{{ r.progress if r else '—' }}</td>
+          <td>{{ m.enrollbadge(r.enrollment_status if r else 'Pending') }}</td>
+          <td class="num">{{ (r.balance if r else 0)|money }}</td>
+          <td class="actions-cell">
+            {% if r %}<a class="btn btn-sm" href="/staff/student/{{ r.id }}?term={{ term.id }}">Review</a>{% endif %}
+            <details class="inline"><summary>Edit</summary>
+              <form method="post" action="/admin/students/{{ r.id }}/update" class="form-grid">
+                <div class="field"><label>Full Name</label><input name="full_name" value="{{ u.full_name }}" required></div>
+                <div class="field"><label>Department</label>
+                  <select name="department" required data-dept-select>
+                    {% for d in departments %}<option value="{{ d.name }}" data-level="{{ d.level_type }}" {{ 'selected' if d.name == u.student_info.dept }}>{{ d.name }}</option>{% endfor %}
+                  </select></div>
+                <div class="field"><label>Year</label>
+                  <select name="year_level" required data-year-select>
+                    {% for lvl, years in year_levels.items() %}{% for y in years %}<option data-level="{{ lvl }}" {{ 'selected' if y == u.student_info.year_level }}>{{ y }}</option>{% endfor %}{% endfor %}
+                  </select></div>
+                <div class="field"><label>Section</label><input name="section" value="{{ u.student_info.section }}" required></div>
+                <div class="field end"><button class="btn btn-sm">Save</button></div>
+              </form>
+            </details>
+            <details class="inline"><summary>Reset PW</summary>
+              <form method="post" action="/admin/users/{{ u.id }}/reset-password"
+                    data-confirm="Reset password for {{ u.username }}? The old password stops working immediately.">
+                <div class="field"><label>New password</label><input name="password" required minlength="6"></div>
+                <button class="btn btn-danger btn-sm">Reset Password</button>
+              </form>
+            </details>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    <div class="empty-state" data-empty-for="students" hidden><span class="empty-icon">🗂</span>No matching students.</div>
+  </div>
+</section>
+
+<section data-tab-panel="users" class="{{ 'active' if tab=='users' }}">
+  <div class="card">
+    <h2>➕ Create Staff / Office Account (Admin only)</h2>
+    <form method="post" action="/admin/staff/create" class="form-grid">
+      <div class="field"><label>Username</label><input name="username" required placeholder="e.g. library2"></div>
+      <div class="field"><label>Full Name</label><input name="full_name" required></div>
+      <div class="field"><label>Role</label>
+        <select name="role" required data-role-select>
+          <option value="adviser">Adviser / Subject Teacher</option>
+          <option value="office">Clearance Office</option>
+          <option value="cashier">Cashier</option>
+          <option value="registrar">Registrar</option>
+          <option value="admin">Administrator</option>
+        </select></div>
+      <div class="field"><label>Position / Signatory Title</label><input name="position" placeholder="Library / Property Custodian"></div>
+      <div class="field"><label>Password</label><input name="password" required minlength="6"></div>
+      <div class="field" data-role-show="adviser"><label>Assign Department (adviser)</label>
+        <select name="department" data-dept-select><option value="" data-level="">Select…</option>
+          {% for d in departments %}<option value="{{ d.name }}" data-level="{{ d.level_type }}">{{ d.name }}</option>{% endfor %}
+        </select></div>
+      <div class="field" data-role-show="adviser"><label>Year level (blank = all)</label>
+        <select name="year_level" data-year-select><option value="" data-level="">All years</option>
+          {% for lvl, years in year_levels.items() %}{% for y in years %}<option data-level="{{ lvl }}">{{ y }}</option>{% endfor %}{% endfor %}
+        </select></div>
+      <div class="field" data-role-show="office cashier" hidden><label>Link to clearance step (office/cashier)</label>
+        <select name="office_id"><option value="">— None —</option>
+          {% for o in offices %}<option value="{{ o.id }}">Step {{ o.step_no }} — {{ o.name }}</option>{% endfor %}
+        </select></div>
+      <div class="field end"><button class="btn btn-gold">Create Account</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h2>👤 All Accounts — Admin-only password resets &amp; activation</h2>
+    <div class="toolbar"><input type="search" class="search-input" placeholder="Search accounts…" data-table-search="users"></div>
+    <div class="table-wrap tall">
+      <table class="data" id="tbl-users"><thead><tr>
+        <th>Username</th><th>Name</th><th>Role</th><th>Position / Scope</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr data-search="{{ (u.username ~ ' ' ~ u.full_name ~ ' ' ~ u.role)|lower }}">
+          <td class="mono">{{ u.username }}</td><td>{{ u.full_name }}</td>
+          <td><span class="badge b-pend">{{ u.role|title }}</span></td>
+          <td>{{ u.position }}
+            {% if u.office %}<small class="block muted">Signs Step {{ u.office.step_no }} — {{ u.office.name }}</small>{% endif %}
+            {% for a in u.assignments %}<small class="block muted">Advises {{ a.dept }} ({{ a.year_level or 'all years' }})</small>{% endfor %}
+          </td>
+          <td><span class="badge {{ 'b-ok' if u.is_active else 'b-hold' }}">{{ 'Active' if u.is_active else 'Deactivated' }}</span></td>
+          <td class="actions-cell">
+            <details class="inline"><summary>Reset PW</summary>
+              <form method="post" action="/admin/users/{{ u.id }}/reset-password"
+                    data-confirm="Reset password for {{ u.username }} ({{ u.role }})?">
+                <div class="field"><label>New password</label><input name="password" required minlength="6"></div>
+                <button class="btn btn-danger btn-sm">Reset</button>
+              </form>
+            </details>
+            {% if u.id != current_user.id %}
+            <form method="post" action="/admin/users/{{ u.id }}/toggle" class="inline-form"
+                  data-confirm="{{ 'Deactivate' if u.is_active else 'Activate' }} account {{ u.username }}?">
+              <button class="btn btn-sm {{ 'btn-danger' if u.is_active else 'btn-ok' }}">{{ 'Deactivate' if u.is_active else 'Activate' }}</button>
+            </form>
+            {% endif %}
+            {% if u.role == 'adviser' %}
+            <details class="inline"><summary>Assign</summary>
+              <form method="post" action="/admin/staff/{{ u.id }}/assign">
+                <div class="field"><label>Department</label>
+                  <select name="department" required data-dept-select><option value="" data-level="">Select…</option>
+                    {% for d in departments %}<option value="{{ d.name }}" data-level="{{ d.level_type }}">{{ d.name }}</option>{% endfor %}
+                  </select></div>
+                <div class="field"><label>Year (blank = all)</label>
+                  <select name="year_level" data-year-select><option value="" data-level="">All</option>
+                    {% for lvl, years in year_levels.items() %}{% for y in years %}<option data-level="{{ lvl }}">{{ y }}</option>{% endfor %}{% endfor %}
+                  </select></div>
+                <button class="btn btn-sm">Add Assignment</button>
+              </form>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    <div class="empty-state" data-empty-for="users" hidden><span class="empty-icon">🗂</span>No matching accounts.</div>
+  </div>
+</section>
+
+<section data-tab-panel="academic" class="{{ 'active' if tab=='academic' }}">
+  <div class="grid-2">
+    <div class="card"><h2>➕ Add Department / Course</h2>
+      <form method="post" action="/admin/departments/create" class="form-grid">
+        <div class="field"><label>Name</label><input name="name" required placeholder="e.g. BSCS or TVL"></div>
+        <div class="field"><label>Level</label>
+          <select name="level_type" required><option>SHS</option><option>College</option></select></div>
+        <div class="field end"><button class="btn btn-gold btn-sm">Create</button></div>
+      </form>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Department</th><th>Level</th></tr></thead>
+        <tbody>{% for d in departments %}<tr><td>{{ d.name }}</td><td>{{ d.level_type }}</td></tr>{% endfor %}</tbody></table></div>
+    </div>
+    <div class="card"><h2>➕ Add Section</h2>
+      <form method="post" action="/admin/sections/create" class="form-grid">
+        <div class="field"><label>Department</label>
+          <select name="department" required data-dept-select><option value="" data-level="">Select…</option>
+            {% for d in departments %}<option value="{{ d.name }}" data-level="{{ d.level_type }}">{{ d.name }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label>Grade/Year</label>
+          <select name="year_level" required data-year-select><option value="" data-level="">Select…</option>
+            {% for lvl, years in year_levels.items() %}{% for y in years %}<option data-level="{{ lvl }}">{{ y }}</option>{% endfor %}{% endfor %}
+          </select></div>
+        <div class="field"><label>Section Name</label><input name="name" required placeholder="B"></div>
+        <div class="field end"><button class="btn btn-gold btn-sm">Create</button></div>
+      </form>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Department</th><th>Year</th><th>Section</th></tr></thead>
+        <tbody>{% for s in sections %}<tr><td>{{ s.dept }}</td><td>{{ s.year_level }}</td><td>{{ s.name }}</td></tr>{% endfor %}</tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section data-tab-panel="offices" class="{{ 'active' if tab=='offices' }}">
+  <div class="grid-2">
+    {% for o in offices %}
+    <div class="card">
+      <div class="section-head"><h3>Step {{ o.step_no }} — {{ o.name }}</h3>
+        <span class="badge b-pend">{{ o.signatory or ('Advisers' if o.step_no == 1 else 'School Administrator') }}</span></div>
+      {% if o.sample_file %}<a class="chip-btn" href="/offices/{{ o.id }}/sample?download=1">⬇ Current Sample Form</a>{% endif %}
+      <form method="post" action="/admin/offices/{{ o.id }}/update" enctype="multipart/form-data">
+        <div class="field"><label>Office Name</label><input name="name" value="{{ o.name }}" required></div>
+        <div class="field"><label>Requirement Instructions (shown to students)</label>
+          <textarea name="requirements" rows="3">{{ o.requirements }}</textarea></div>
+        <div class="field"><label>Signatory Account (Steps 2–7)</label>
+          <select name="user_id">
+            <option value="">— Unassigned —</option>
+            {% for a in staff_accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == o.user_id }}>{{ a.full_name }} ({{ a.username }})</option>{% endfor %}
+          </select></div>
+        <div class="field"><label>Replace Sample Form (PDF/JPG/JPEG/PNG, ≤5 MB)</label>
+          <input type="file" name="sample" accept=".pdf,.jpg,.jpeg,.png"></div>
+        <button class="btn btn-sm">Save Office</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section data-tab-panel="documents" class="{{ 'active' if tab=='documents' }}">
+  <div class="card">
+    <div class="section-head"><h2>📄 Document Requests — claim / status summary</h2></div>
+    <div class="chip-row">
+      {% for stt in doc_statuses %}
+      <span class="sum-chip">{{ stt }}: <strong>{{ doc_summary[stt] }}</strong></span>
+      {% endfor %}
+    </div>
+    <div class="toolbar">
+      <input type="search" class="search-input" placeholder="Search tracking, student, document…" data-table-search="docs">
+      <select data-table-filter="docs" data-filter-key="status"><option value="">All Statuses</option>
+        {% for stt in doc_statuses %}<option>{{ stt }}</option>{% endfor %}</select>
+    </div>
+    <div class="table-wrap tall">
+      <table class="data" id="tbl-docs"><thead><tr>
+        <th>Tracking</th><th>Student</th><th>Document</th><th>Purpose</th><th>Status</th><th>Remarks</th><th>Update</th></tr></thead>
+      <tbody>
+        {% for d in docs %}
+        <tr data-search="{{ (d.tracking_code ~ ' ' ~ d.student_no ~ ' ' ~ d.full_name ~ ' ' ~ d.doc_type)|lower }}" data-status="{{ d.status }}">
+          <td class="mono">{{ d.tracking_code }}</td>
+          <td>{{ d.full_name }}<small class="block muted mono">{{ d.student_no }}</small></td>
+          <td>{{ d.doc_type }}</td><td>{{ d.purpose }}</td>
+          <td>{{ m.docbadge(d.status) }}</td><td>{{ d.remarks or '—' }}</td>
+          <td>{% if is_active_term %}
+            <details class="inline"><summary>Update</summary>
+              <form method="post" action="/admin/documents/{{ d.id }}/status">
+                <div class="field"><label>Status</label>
+                  <select name="status" required>
+                    {% for stt in doc_statuses %}<option {{ 'selected' if stt == d.status }}>{{ stt }}</option>{% endfor %}
+                  </select></div>
+                <div class="field"><label>Release remarks</label><input name="remarks" value="{{ d.remarks }}"></div>
+                <button class="btn btn-sm">Save</button>
+              </form>
+            </details>
+          {% else %}<span class="muted">Archived</span>{% endif %}</td>
+        </tr>
+        {% else %}<tr><td colspan="7" class="muted pad">No document requests this term.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="empty-state" data-empty-for="docs" hidden><span class="empty-icon">🗂</span>No matching requests.</div>
+  </div>
+</section>
+
+<section data-tab-panel="enrollment" class="{{ 'active' if tab=='enrollment' }}">
+  <div class="card">
+    <h2>✅ Ready for OFFICIALLY ENROLLED — Registrar / Admin queue</h2>
+    {% if queue %}
+    <div class="table-wrap">
+      <table class="data"><thead><tr>
+        <th>Student ID</th><th>Name</th><th>Dept</th><th>Year / Sec</th><th>Completed</th><th>Reference</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for q in queue %}
+        <tr><td class="mono">{{ q.student_no }}</td><td>{{ q.full_name }}</td><td>{{ q.dept }}</td>
+          <td>{{ q.year_level }} · {{ q.section }}</td><td>{{ q.created_at[:16] }}</td>
+          <td class="mono">{{ q.reference_code }}</td>
+          <td class="actions-cell">
+            <a class="btn btn-sm" href="/staff/student/{{ q.sid }}?term={{ term.id }}">Review</a>
+            {% if is_active_term %}
+            <form method="post" action="/admin/enroll/{{ q.sid }}/approve" class="inline-form"
+                  data-confirm="Mark {{ q.full_name }} ({{ q.student_no }}) as OFFICIALLY ENROLLED? This records your name and timestamp.">
+              <button class="btn btn-gold btn-sm">🎓 Approve Enrolled</button>
+            </form>
+            {% endif %}
+          </td></tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    {% else %}
+    <div class="empty-state"><span class="empty-icon">🎉</span>No students awaiting enrollment approval this term.</div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>🎓 Officially Enrolled — {{ term.name }}</h2>
+    <div class="table-wrap">
+      <table class="data"><thead><tr>
+        <th>Student ID</th><th>Name</th><th>Dept</th><th>Approved At</th><th>Approver</th><th>Reference</th><th>Print</th></tr></thead>
+      <tbody>
+        {% for e in enrolled %}
+        <tr><td class="mono">{{ e.student_no }}</td><td>{{ e.full_name }}</td><td>{{ e.dept }}</td>
+          <td>{{ e.approved_at }}</td><td>{{ e.approver_name or '—' }}
+            {% if e.override %}<span class="badge b-hold">Override</span>{% endif %}</td>
+          <td class="mono">{{ e.reference_code }}</td>
+          <td><a class="btn btn-sm btn-gold" target="_blank" href="/print/enrollment/{{ e.sid }}?term={{ term.id }}">🖨 Print</a></td></tr>
+        {% else %}<tr><td colspan="7" class="muted pad">No officially enrolled students this term yet.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section data-tab-panel="audit" class="{{ 'active' if tab=='audit' }}">
+  <div class="card">
+    <h2>🧾 Audit / Activity Log (latest 200)</h2>
+    <div class="toolbar"><input type="search" class="search-input" placeholder="Search actor, action, details…" data-table-search="audit"></div>
+    <div class="table-wrap tall">
+      <table class="data" id="tbl-audit"><thead><tr>
+        <th>Timestamp</th><th>Actor</th><th>Role</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for l in logs %}
+        <tr data-search="{{ ((l.actor_name or 'system') ~ ' ' ~ l.action ~ ' ' ~ l.details)|lower }}">
+          <td>{{ l.created_at }}</td><td>{{ l.actor_name or 'System' }}</td>
+          <td><span class="badge b-pend">{{ l.actor_role }}</span></td>
+          <td class="mono">{{ l.action }}</td><td class="details-cell">{{ l.details }}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    <div class="empty-state" data-empty-for="audit" hidden><span class="empty-icon">🗂</span>No matching log entries.</div>
+  </div>
+</section>
+
+{% if is_admin %}
+<section data-tab-panel="import" class="{{ 'active' if tab=='import' }}">
+  <div class="card">
+    <h2>📥 CSV Bulk Student Import</h2>
+    <p class="muted">Required columns: <span class="mono">student_no, full_name, department, year_level, section, password, initial_balance</span>.
+      Sections are auto-created; departments must already exist.</p>
+    <a class="btn btn-sm" href="/admin/import/template">⬇ Download CSV Template</a>
+    <form method="post" action="/admin/import" enctype="multipart/form-data" class="form-grid top-gap">
+      <div class="field"><label>CSV File</label><input type="file" name="csv" accept=".csv" required></div>
+      <div class="field end"><button class="btn btn-gold">Import Students</button></div>
+    </form>
+    {% if import_results %}
+    <h3 class="top-gap">Row-by-row results</h3>
+    <div class="table-wrap">
+      <table class="data"><thead><tr><th>Row</th><th>Student ID</th><th>Result</th><th>Message</th></tr></thead>
+      <tbody>
+        {% for r in import_results %}
+        <tr><td>{{ r.row }}</td><td class="mono">{{ r.student_no }}</td>
+          <td><span class="badge {{ 'b-ok' if r.ok else 'b-hold' }}">{{ 'Created' if r.ok else 'Failed' }}</span></td>
+          <td>{{ r.message }}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section data-tab-panel="tools" class="{{ 'active' if tab=='tools' }}">
+  <div class="grid-2">
+    <div class="card danger-card">
+      <h2>🛠 Admin Demo Reset</h2>
+      <p class="muted">Wipes the database and all uploads, then restores the original demo seed
+        (accounts, clearances, ledgers, archived term). You will be logged out.</p>
+      <form method="post" action="/admin/reset"
+            data-confirm="FINAL WARNING: this deletes ALL current data and restores the demo seed. Continue?">
+        <div class="field"><label>Type RESET to confirm</label>
+          <input name="confirm" required placeholder="RESET" autocomplete="off"></div>
+        <button class="btn btn-danger">Reset &amp; Re-seed Demo Data</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>🔑 Seed Credentials Reference</h2>
+      <table class="data compact">
+        <tr><td>Students</td><td class="mono">2026-0001 … 2026-0006</td><td class="mono">student123</td></tr>
+        <tr><td>Advisers</td><td class="mono">adviser1 / adviser2</td><td class="mono">teacher123</td></tr>
+        <tr><td>Cashier</td><td class="mono">cashier</td><td class="mono">cashier123</td></tr>
+        <tr><td>Offices (Steps 3–7)</td><td class="mono">library · academic · processing · guidance · regcoord</td><td class="mono">office123</td></tr>
+        <tr><td>Registrar</td><td class="mono">registrar</td><td class="mono">registrar123</td></tr>
+        <tr><td>Admin / School Admin</td><td class="mono">admin / schooladmin</td><td class="mono">admin123</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
