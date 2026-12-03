@@ -300,4 +300,13 @@ body.modal-open{overflow:hidden}
   table.data thead th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .badge,.enr-banner,.meta-grid,.print-header{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   a{color:inherit}
-            }
+}
+/* ---------- PDF.js preview upgrade ---------- */
+.preview-body{background:#EFEAE6}
+.preview-loading{padding:44px;text-align:center;color:var(--muted);font-size:.9rem}
+.pdf-pages{width:100%}
+.pdf-page{display:block;width:100%;height:auto;background:#fff;border-radius:8px;box-shadow:0 3px 12px rgba(0,0,0,.16);margin:0 auto 14px}
+.preview-note{font-size:.75rem;color:var(--muted);text-align:center;margin-top:6px}
+.preview-fallback{background:#fff;border:1px solid var(--line);border-radius:12px;padding:28px 20px;text-align:center}
+.preview-fallback p{font-size:.85rem;color:var(--muted);margin-bottom:14px}
+.preview-fallback .btn{margin:0 4px}
