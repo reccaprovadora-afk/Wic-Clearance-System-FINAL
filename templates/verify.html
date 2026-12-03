@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Document Verification · WIC</title>
+<link rel="icon" href="{{ url_for('static', filename='logo.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body class="login-body">
+{% import 'macros.html' as m %}
+<div class="verify-wrap">
+  <div class="verify-card">
+    {{ m.logo('login-logo') }}
+    <h1>Winzelle International College <small>(WIC) Inc.</small></h1>
+    <p class="login-sub">Official Document Verification Service</p>
+    {% if data %}
+      {% if data.enrolled %}
+      <div class="verify-status ok">✓ VERIFIED — OFFICIALLY ENROLLED</div>
+      {% elif data.kind == 'cor' %}
+      <div class="verify-status warn">✓ VERIFIED — CERTIFICATE OF REGISTRATION ON FILE</div>
+      {% else %}
+      <div class="verify-status warn">✓ RECORD FOUND — ENROLLMENT PENDING</div>
+      {% endif %}
+      <div class="verify-grid">
+        <div><label>Reference Code</label><span class="mono">{{ data.code }}</span></div>
+        <div><label>Student</label><span>{{ data.name }}</span></div>
+        <div><label>Student ID</label><span class="mono">{{ data.student_no }}</span></div>
+        <div><label>Program / Strand</label><span>{{ data.program }}</span></div>
+        <div><label>Academic Term</label><span>{{ data.term }}</span></div>
+        <div><label>Clearance</label><span>{{ data.clearance }}</span></div>
+        {% if data.kind == 'cor' %}
+        <div><label>COR Subjects / Units</label><span>{{ data.subjects }} subjects · {{ data.units }} units</span></div>
+        {% endif %}
+        {% if data.enrolled_at %}
+        <div><label>Enrolled On</label><span>{{ data.enrolled_at }}</span></div>
+        {% endif %}
+      </div>
+      <p class="verify-foot">This record was retrieved live from the WIC Digital Clearance &amp;
+        Documents Request Management System.</p>
+    {% else %}
+      <div class="verify-status bad">✗ INVALID REFERENCE — NO RECORD FOUND</div>
+      <p class="verify-foot">Reference <span class="mono">{{ code }}</span> does not match any
+        official WIC document. If you believe this is an error, contact the Office of the Registrar.</p>
+    {% endif %}
+    <a class="btn btn-sm" href="/login">Go to Login Portal</a>
+  </div>
+</div>
+</body>
+</html>
