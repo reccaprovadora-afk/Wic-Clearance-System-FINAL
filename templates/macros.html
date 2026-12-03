@@ -55,9 +55,7 @@
       <span class="file-name" title="{{ f.original_name }}">{{ f.original_name }}</span>
       <span class="file-meta">{{ f.uploader_name }} · {{ f.created_at[:16] }}</span>
     </div>
-    <button type="button" class="chip-btn" data-preview="/files/{{ f.id }}"
-            data-name="{{ f.original_name }}"
-            data-kind="{{ 'pdf' if f.original_name.lower().endswith('.pdf') else 'img' }}">Preview</button>
+    <a class="chip-btn" href="/files/{{ f.id }}" target="_blank" rel="noopener">Open</a>
     <a class="chip-btn" href="/files/{{ f.id }}?download=1">Download</a>
   </div>
   {% endfor %}
