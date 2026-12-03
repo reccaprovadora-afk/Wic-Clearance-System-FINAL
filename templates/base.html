@@ -66,14 +66,17 @@
 <div id="flash-data" data-messages='{{ get_flashed_messages(with_categories=true)|tojson }}'></div>
 <div id="toast-stack"></div>
 
-<div class="modal-backdrop" id="confirm-modal" hidden>
+<div class="modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true"
+     aria-labelledby="confirm-title" aria-describedby="confirm-message">
   <div class="modal">
-    <div class="modal-head"><h3 id="confirm-title">Please confirm</h3>
-      <button class="modal-x" type="button" data-modal-close>×</button></div>
+    <div class="modal-head">
+      <h3 id="confirm-title"><span class="modal-ico">⚠</span> Please confirm</h3>
+      <button class="modal-x" type="button" data-modal-close aria-label="Close dialog">×</button>
+    </div>
     <div class="modal-body"><p id="confirm-message"></p></div>
     <div class="modal-foot">
       <button class="btn btn-ghost" type="button" data-modal-close>Cancel</button>
-      <button class="btn btn-danger" type="button" id="confirm-yes">Confirm</button>
+      <button class="btn btn-danger" type="button" id="confirm-yes" data-autofocus>Confirm</button>
     </div>
   </div>
 </div>
