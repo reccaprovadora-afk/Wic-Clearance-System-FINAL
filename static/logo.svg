@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <circle cx="100" cy="100" r="98" fill="#3B1E12"/>
+  <circle cx="100" cy="100" r="88" fill="none" stroke="#D4AF37" stroke-width="3"/>
+  <text x="100" y="112" font-family="Georgia, serif" font-size="58" font-weight="bold"
+        fill="#D4AF37" text-anchor="middle">WIC</text>
+  <text x="100" y="142" font-family="Arial, sans-serif" font-size="12" letter-spacing="3"
+        fill="#F8F6F5" text-anchor="middle">INTERNATIONAL</text>
+  <text x="100" y="160" font-family="Arial, sans-serif" font-size="12" letter-spacing="3"
+        fill="#F8F6F5" text-anchor="middle">COLLEGE</text>
+</svg>
