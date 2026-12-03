@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% import 'macros.html' as m %}
+{% block title %}Adviser & Office Portal{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Adviser &amp; Office Portal</h1>
+  {{ m.term_switch(terms, term.id, '/staff') }}</div>
+{% if not is_active_term %}
+<div class="archive-banner">📁 Archived term — read-only. Reviews and batch approvals are disabled.</div>
+{% endif %}
+
+<div class="kpi-grid">
+  {{ m.kpi('👥','Total Students', kpis.total, 'all records', 'tone-maroon') }}
+  {{ m.kpi('⏱','Pending Reviews', kpis.pending, 'at your signatory step', 'tone-gold') }}
+  {{ m.kpi('✅','Ready for Enrollment', kpis.ready, 'awaiting registrar/admin') }}
+  {{ m.kpi('🎓','Officially Enrolled', kpis.enrolled, term.name) }}
+</div>
+
+<div class="card">
+  <div class="section-head"><h2>⏱ My Review Queue</h2>
+    <span class="count-note"><span data-selected-count>0</span> selected</span></div>
+  {% if queue %}
+  <form method="post" action="/staff/batch/approve" id="batch-form"
+        data-confirm="Batch-approve all selected submissions? Each will be marked Approved.">
+    <div class="table-wrap">
+      <table class="data"><thead><tr>
+        <th><input type="checkbox" data-check-all="step_ids" aria-label="Select all"></th>
+        <th>Student ID</th><th>Name</th><th>Dept</th><th>Year</th><th>Section</th>
+        <th>Step</th><th>Submitted</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for q in queue %}
+        <tr>
+          <td><input type="checkbox" name="step_ids" value="{{ q.step_id }}" {{ 'disabled' if not is_active_term }}></td>
+          <td class="mono">{{ q.student_no }}</td><td>{{ q.full_name }}</td>
+          <td>{{ q.dept_name }}</td><td>{{ q.year_level }}</td><td>{{ q.section_name }}</td>
+          <td>Step {{ q.step_no }}</td><td>{{ (q.submitted_at or '')[:16] }}</td>
+          <td><a class="btn btn-sm" href="/staff/student/{{ q.student_id }}?term={{ term.id }}">Review</a></td>
+        </tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+    {% if is_active_term %}
+    <button class="btn btn-gold" type="submit">✔ Batch Approve Selected</button>
+    {% endif %}
+  </form>
+  {% else %}
+  <div class="empty-state"><span class="empty-icon">🎉</span>
+    No pending submissions at your signatory step for this term.</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>👥 Section &amp; Enrollment Roster</h2>
+  {{ m.roster_table('roster', roster, term.id) }}
+</div>
+{% endblock %}
