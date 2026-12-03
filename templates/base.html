@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}WIC Portal{% endblock %} · Winzelle International College</title>
+<link rel="icon" href="{{ url_for('static', filename='logo.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+<script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+{% import 'macros.html' as m %}
+<header class="topbar">
+  <div class="nav-inner container">
+    <a class="brand" href="{{ portal_home }}">
+      {{ m.logo('nav-logo') }}
+      <span class="brand-text">Winzelle International College<small>Digital Clearance &amp; Documents Portal</small></span>
+    </a>
+    <nav class="nav-links">
+      <a href="{{ portal_home }}">Dashboard</a>
+      {% if current_user.role in ['registrar','admin'] %}
+      <a href="/admin?tab=enrollment">Enrollment Queue</a>
+      <a href="/admin?tab=documents">Documents</a>
+      <a href="/admin?tab=audit">Audit Log</a>
+      {% endif %}
+    </nav>
+    <div class="nav-actions">
+      <span class="term-chip" title="Active School Year / Term">{{ active_term.name }}</span>
+      <div class="bell-wrap">
+        <button id="bell-btn" class="icon-btn" aria-label="Notifications" type="button">🔔
+          <span id="bell-badge" class="bell-badge" {{ 'hidden' if not unread_count }}>{{ unread_count }}</span>
+        </button>
+        <div id="bell-panel" class="bell-panel" hidden>
+          <div class="bell-head">Notifications</div>
+          <div id="bell-list" class="bell-list"><div class="muted pad">Loading…</div></div>
+        </div>
+      </div>
+      <span class="user-chip">
+        <span class="avatar sm">{{ current_user.full_name[:1] }}</span>
+        <span class="user-meta">{{ current_user.full_name }}<small>{{ current_user.role|replace('_',' ')|title }}</small></span>
+      </span>
+      <a class="btn btn-gold btn-sm" href="/logout">Logout</a>
+      <button id="nav-toggle" class="hamburger" type="button" aria-label="Menu">☰</button>
+    </div>
+  </div>
+  <div id="nav-drawer" class="nav-drawer">
+    <a href="{{ portal_home }}">Dashboard</a>
+    {% if current_user.role in ['registrar','admin'] %}
+    <a href="/admin?tab=enrollment">Enrollment Queue</a>
+    <a href="/admin?tab=documents">Documents</a>
+    <a href="/admin?tab=audit">Audit Log</a>
+    {% endif %}
+    <span class="drawer-term">{{ active_term.name }}</span>
+    <a class="drawer-logout" href="/logout">Logout ({{ current_user.username }})</a>
+  </div>
+</header>
+
+<main class="container main-content">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer container">
+  © 2026 {{ brand_name }} · Web-Based Digital Clearance &amp; Documents Request Management System
+</footer>
+
+<div id="flash-data" data-messages='{{ get_flashed_messages(with_categories=true)|tojson }}'></div>
+<div id="toast-stack"></div>
+
+<div class="modal-backdrop" id="confirm-modal" hidden>
+  <div class="modal">
+    <div class="modal-head"><h3 id="confirm-title">Please confirm</h3>
+      <button class="modal-x" type="button" data-modal-close>×</button></div>
+    <div class="modal-body"><p id="confirm-message"></p></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" type="button" data-modal-close>Cancel</button>
+      <button class="btn btn-danger" type="button" id="confirm-yes">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="preview-modal" hidden>
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="preview-title">File Preview</h3>
+      <button class="modal-x" type="button" data-modal-close>×</button></div>
+    <div class="modal-body preview-body" id="preview-body"></div>
+    <div class="modal-foot">
+      <a class="btn btn-ghost" id="preview-download" href="#">Download</a>
+      <button class="btn" type="button" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>
